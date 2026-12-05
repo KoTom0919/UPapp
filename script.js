@@ -1019,14 +1019,15 @@ function graph() {
     <h2>グラフ</h2>
 
     <div class="card">
-      <div class="toolbar">
+      <div class="graph-date-row">
         <label>開始日
           <input class="field" type="date" id="graphStart" value="${graphStart}" onchange="changeGraphDates()">
         </label>
         <label>終了日
           <input class="field" type="date" id="graphEnd" value="${graphEnd}" onchange="changeGraphDates()">
         </label>
-
+      </div>
+      <div class="toolbar">
         <label>
           表示内容
           <select
@@ -1096,12 +1097,13 @@ function graph() {
       <p class="muted">
         横軸は実際の記録日時に基づきます。
         同じ日付でも記録時刻に応じて位置が変わります。
-        記録点をタップすると回答内容が開きます。横に長いグラフはスクロールできます。
+        記録点をタップすると日付と点数を確認できます。
       </p>
 
       <p id="graphDateMessage" class="muted" role="status"></p>
       <div class="chart-wrap" id="chartWrap">
-        <canvas id="chartCanvas" aria-label="記録スコアの推移" onclick="openGraphPoint(event)"></canvas>
+        <canvas id="chartCanvas" aria-label="記録スコアの推移" onclick="showGraphPoint(event)"></canvas>
+        <div id="chartTooltip" class="chart-tooltip" role="status" hidden></div>
       </div>
 
       <div class="legend" id="chartLegend"></div>
@@ -1135,32 +1137,48 @@ function graphRecords(range) {
   });
 }
 
-function openGraphPoint(event) {
+function hideGraphPoint() {
+  const tooltip = document.getElementById('chartTooltip');
+  if (tooltip) tooltip.hidden = true;
+}
+
+function showGraphPoint(event) {
+  const tooltip = document.getElementById('chartTooltip');
+  const wrap = document.getElementById('chartWrap');
   const rect = event.currentTarget.getBoundingClientRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
   const nearby = graphHits.map(point => ({ ...point, distance: Math.hypot(point.x - x, point.y - y) }))
     .filter(point => point.distance <= 14)
     .sort((a, b) => a.distance - b.distance);
-  if (!nearby.length) return;
+  if (!nearby.length) return hideGraphPoint();
+
   const closest = nearby[0];
-  const ids = [...new Set(nearby.filter(point =>
-    Math.hypot(point.x - closest.x, point.y - closest.y) <= 5
-  ).map(point => point.id))];
-  if (ids.length === 1) return recordDetail(ids[0]);
-  modal(`
-    <h2>表示する記録を選ぶ</h2>
-    <div class="record-list">
-      ${ids.map(id => {
-        const record = db.records.find(item => item.id === id);
-        return `<button class="record-list-button" onclick="recordDetail(${esc(JSON.stringify(id))})">
-          ${esc(getName(record.scaleId))}　${esc(fmt(record.datetime))}
-        </button>`;
-      }).join('')}
+  const points = nearby.filter(point => Math.hypot(point.x - closest.x, point.y - closest.y) <= 5);
+  tooltip.innerHTML = points.map(point => `
+    <div class="chart-tooltip-row">
+      <time>${esc(fmt(point.time))}</time>
+      <b>${esc(point.label)}　${point.value}点</b>
     </div>
-    <button class="btn wide" onclick="closeModal()">閉じる</button>
-  `);
+  `).join('');
+  tooltip.hidden = false;
+
+  const gap = 8;
+  const width = tooltip.offsetWidth;
+  const height = tooltip.offsetHeight;
+  const left = Math.max(gap, Math.min(closest.x - width / 2, wrap.clientWidth - width - gap));
+  const above = closest.y - height - gap;
+  const below = closest.y + gap;
+  tooltip.style.left = left + 'px';
+  tooltip.style.top = (above >= gap ? above : Math.max(gap, Math.min(below, wrap.clientHeight - height - gap))) + 'px';
 }
+
+document.addEventListener('pointerdown', event => {
+  if (!event.target.closest('#chartCanvas, #chartTooltip')) hideGraphPoint();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') hideGraphPoint();
+});
 
 function changeGraphMode(v) {
   graphMode = v;
@@ -1183,6 +1201,7 @@ function drawGraph(canvas = document.getElementById('chartCanvas'), printWidth =
   const legend = document.getElementById(print ? 'printLegend' : 'chartLegend');
   const message = document.getElementById('graphDateMessage');
   if (!print) {
+    hideGraphPoint();
     graphHits = [];
     canvas.hidden = !range;
     message.textContent = range ? '' : '開始日と終了日を正しい順序で指定してください。';
@@ -1197,10 +1216,7 @@ function drawGraph(canvas = document.getElementById('chartCanvas'), printWidth =
   const duration = endMs - startMs + 1;
   const days = duration / dayMs;
   const data = graphRecords(range);
-  const width = printWidth || Math.min(4096, Math.max(250,
-    document.getElementById('chartWrap').clientWidth - 2, Math.ceil(days * 24) + 100));
-
-
+  const width = printWidth || Math.max(1, document.getElementById('chartWrap').clientWidth);
   const height = 350;
   const dpr = print ? 2 : Math.min(window.devicePixelRatio || 1, 4096 / width);
 
@@ -1371,7 +1387,9 @@ function drawGraph(canvas = document.getElementById('chartCanvas'), printWidth =
     ctx.stroke();
 
     points.forEach(p => {
-      if (!print) graphHits.push({ id: p.id, x: x(p.time), y: y(p.value) });
+      if (!print) graphHits.push({
+        time: p.time, label: s.label, value: p.value, x: x(p.time), y: y(p.value)
+      });
       ctx.beginPath();
       ctx.arc(
         x(p.time),
@@ -1836,7 +1854,7 @@ window.addEventListener('resize', () => {
     { title: "グラフによる推移の確認", steps: [
       ["graph", "#graphStart", "開始日と終了日を選ぶと、その期間のグラフが表示されます。終了日当日の記録も含まれます。"],
       ["graph", "#graphMode", "表示内容を「合計点」と「設問別」で切り替えられます。グラフに出す尺度も選べます。"],
-      ["graph", "#chartWrap", "記録点を押すと、その記録の回答を確認できます。点が重なっている場合は、一覧から表示する記録を選べます。"]
+      ["graph", "#chartWrap", "記録点を押すと、記録日時とその点のスコアが吹き出しで表示されます。グラフの余白など別の場所を押すと閉じます。"]
     ]},
     { title: "出力・印刷", steps: [
       ["graph", "#graphMode", "グラフ画面で、印刷に含めたい尺度や表示内容を選びます。"],

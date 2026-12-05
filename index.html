@@ -2,6 +2,8 @@
 
 
 
+
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -35,7 +37,7 @@
         content="default">
 
   <!-- CSS -->
-  <link rel="stylesheet" href="./style.css?v=20261205">
+  <link rel="stylesheet" href="./style.css?v=20261205-mobile">
 </head>
 
 <body>
@@ -45,15 +47,15 @@
     <header>
       <div>
         <h1>UP記録表</h1>
-        <div class="muted">
+        <div class="muted up-tagline">
           感情の変化を記録・振り返る
         </div>
       </div>
 
       <div class="up-header-actions">
         <button id="up-guide-open" class="btn" type="button" aria-label="使い方ガイド" aria-haspopup="dialog">？</button>
-        <button id="openSettings" class="btn" type="button" onclick="showPage('settings')">⚙ 設定</button>
         <button id="printButton" class="btn" type="button" onclick="printReport()">印刷</button>
+        <button id="openSettings" class="btn" type="button" onclick="showPage('settings')">⚙ 設定</button>
       </div>
     </header>
 
@@ -117,9 +119,13 @@
   <div id="notice" role="status"></div>
 
   <!-- JavaScript -->
-  <script src="./script.js?v=20261205" defer></script>
+  <script src="./script.js?v=20261205-mobile" defer></script>
 
   <script defer src="https://kotom0919.github.io/App-menu/notices.js"></script>
 
 </body>
 </html>
+
+
+
+
