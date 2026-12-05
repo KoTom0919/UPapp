@@ -1,4 +1,9 @@
 
+
+
+
+
+
 'use strict';
 
 const S = {
@@ -136,7 +141,7 @@ const S = {
       [
         'この1週間、どのくらいの頻度で{emotion}を感じましたか？',
         [
-          'この1週間、不安を感じなかった',
+          'この1週間、{emotion}を感じなかった',
           'たまに：数回感じた程度',
           'ときどき：感じるときとそうでないときが同じくらいあった',
           'しばしば：ほとんどの時間感じていた',
@@ -325,7 +330,12 @@ let page = 'home';
 let draft = null;
 let step = 0;
 
-let graphPeriod = '30';
+const initialGraphDate = new Date();
+initialGraphDate.setDate(initialGraphDate.getDate() - 29);
+let graphStart = localValue(initialGraphDate).slice(0, 10);
+let graphEnd = localValue().slice(0, 10);
+let recordFilter = '';
+let graphHits = [];
 let graphMode = 'total';
 let graphScale = 'oasis';
 let graphVisible = {};
@@ -439,7 +449,8 @@ function entry(id, editable = false) {
 
 function modal(html) {
   document.getElementById('modalBody').innerHTML = html;
-  document.getElementById('modal').showModal();
+  const dialog = document.getElementById('modal');
+  if (!dialog.open) dialog.showModal();
 }
 
 function closeModal() {
@@ -700,7 +711,7 @@ function answer() {
               >
 
               <strong>${i}点</strong>
-              ${esc(o)}
+              ${esc(questionText(o, draft.scaleId))}
             </label>
           `
         ).join('')
@@ -853,83 +864,43 @@ function saveRecord() {
     r => r.id === record.id
   );
 
-  if (idx >= 0) {
-    db.records[idx] = record;
-  } else {
-    db.records.push(record);
+  const previous = db.records;
+  db.records = idx < 0
+    ? [...previous, record]
+    : previous.map((item, index) => index === idx ? record : item);
+  if (!persist()) {
+    db.records = previous;
+    return;
   }
-
-  if (persist()) {
-    draft = null;
-    page = 'records';
-    render();
-    scrollTo(0, 0);
-    notify('記録を保存しました');
-  }
+  showPage('home');
+  notify(getName(record.scaleId) + 'を記録しました');
 }
 
 function records() {
-  let sorted = [...db.records].sort(
-    (a, b) =>
-      new Date(b.datetime) - new Date(a.datetime)
-  );
+  const ids = allIds();
+  if (!ids.includes(recordFilter)) recordFilter = '';
+  const sorted = db.records
+    .filter(record => !recordFilter || record.scaleId === recordFilter)
+    .sort((a, b) => Date.parse(b.datetime) - Date.parse(a.datetime));
 
   root.innerHTML = `
     <h2>記録一覧</h2>
-
-    <p class="muted">
-      記録 ${sorted.length}件。
-      日時・回答内容を変更できます。
-    </p>
-
-    ${
-      sorted.length
-        ? sorted.map(
-            r => `
-              <div class="card">
-                <div class="record-row">
-                  <div>
-                    <b>${esc(getName(r.scaleId))}</b>
-
-                    <small class="muted"
-                      style="display:block">
-                      ${esc(fmt(r.datetime))}
-                    </small>
-                  </div>
-
-                  <span class="score">
-                    ${total(r)} / 20
-                  </span>
-                </div>
-
-                <div class="actions"
-                  style="margin-top:12px">
-
-                  <button class="btn"
-                    onclick="recordDetail('${r.id}')">
-                    詳細
-                  </button>
-
-                  <button class="btn"
-                    onclick="start('${r.scaleId}','${r.id}')">
-                    編集
-                  </button>
-
-                  <button class="btn danger"
-                    onclick="recordDelete('${r.id}')">
-                    削除
-                  </button>
-                </div>
-              </div>
-            `
-          ).join('')
-        : `
-          <div class="card muted">
-            まだ記録がありません。
-            ホームから質問票に回答してください。
-          </div>
-        `
-    }
+    <label for="recordFilter">記録項目</label>
+    <select class="field" id="recordFilter" onchange="recordFilter=this.value;records()">
+      <option value="">すべて</option>
+      ${ids.map(id => `
+        <option value="${esc(id)}" ${recordFilter === id ? 'selected' : ''}>${esc(getName(id))}</option>
+      `).join('')}
+    </select>
+    <div id="recordList">
+      ${sorted.map(record => `
+        <button type="button" class="record-list-button"
+          onclick="recordDetail(${esc(JSON.stringify(record.id))})">
+          <b>${esc(getName(record.scaleId))}</b>
+          <time datetime="${esc(record.datetime)}">${esc(fmt(record.datetime).split(' ')[0])}</time>
+        </button>
+      `).join('') || '<p class="muted">該当する記録がありません。</p>'}
+    </div>
   `;
 }
 
@@ -958,17 +929,18 @@ function recordDetail(id) {
             </p>
 
             <p class="muted">
-              ${esc(d.q[i][1][a])}
+              ${esc(questionText(d.q[i][1][a], r.scaleId))}
             </p>
           </div>
         `
       ).join('')
     }
 
-    <button class="btn wide"
-      onclick="closeModal()">
-      閉じる
-    </button>
+    <div class="actions" id="recordDetailActions">
+      <button class="btn" onclick="closeModal()">閉じる</button>
+      <button class="btn primary" onclick="closeModal();start(${esc(JSON.stringify(r.scaleId))},${esc(JSON.stringify(r.id))})">編集</button>
+      <button class="btn danger" onclick="recordDelete(${esc(JSON.stringify(r.id))})">削除</button>
+    </div>
   `);
 }
 
@@ -993,7 +965,7 @@ function recordDelete(id) {
       </button>
 
       <button class="btn danger"
-        onclick="deleteRecord('${id}')">
+        onclick="deleteRecord(${esc(JSON.stringify(id))})">
         削除する
       </button>
     </div>
@@ -1001,15 +973,15 @@ function recordDelete(id) {
 }
 
 function deleteRecord(id) {
-  db.records = db.records.filter(
-    r => r.id !== id
-  );
-
-  if (persist()) {
-    closeModal();
-    render();
-    notify('記録を削除しました');
+  const previous = db.records;
+  db.records = previous.filter(record => record.id !== id);
+  if (!persist()) {
+    db.records = previous;
+    return;
   }
+  closeModal();
+  render();
+  notify('記録を削除しました');
 }
 
 const colors = [
@@ -1041,34 +1013,18 @@ function graph() {
     graphScale = ids[0];
   }
 
-  const periodOptions = [
-    ['7', '1週間'],
-    ['30', '1か月'],
-    ['90', '3か月'],
-    ['all', '全期間']
-  ];
+
 
   root.innerHTML = `
     <h2>グラフ</h2>
 
     <div class="card">
       <div class="toolbar">
-        <label>
-          表示期間
-          <select
-            class="field"
-            id="graphPeriod"
-            onchange="changeGraphPeriod(this.value)"
-          >
-            ${periodOptions.map(([v, label]) => `
-              <option
-                value="${v}"
-                ${graphPeriod === v ? 'selected' : ''}
-              >
-                ${label}
-              </option>
-            `).join('')}
-          </select>
+        <label>開始日
+          <input class="field" type="date" id="graphStart" value="${graphStart}" onchange="changeGraphDates()">
+        </label>
+        <label>終了日
+          <input class="field" type="date" id="graphEnd" value="${graphEnd}" onchange="changeGraphDates()">
         </label>
 
         <label>
@@ -1140,11 +1096,12 @@ function graph() {
       <p class="muted">
         横軸は実際の記録日時に基づきます。
         同じ日付でも記録時刻に応じて位置が変わります。
-        横に長いグラフはスクロールできます。
+        記録点をタップすると回答内容が開きます。横に長いグラフはスクロールできます。
       </p>
 
+      <p id="graphDateMessage" class="muted" role="status"></p>
       <div class="chart-wrap" id="chartWrap">
-        <canvas id="chartCanvas"></canvas>
+        <canvas id="chartCanvas" aria-label="記録スコアの推移" onclick="openGraphPoint(event)"></canvas>
       </div>
 
       <div class="legend" id="chartLegend"></div>
@@ -1154,9 +1111,55 @@ function graph() {
   drawGraph();
 }
 
-function changeGraphPeriod(v) {
-  graphPeriod = v;
-  graph();
+function changeGraphDates() {
+  graphStart = document.getElementById('graphStart').value;
+  graphEnd = document.getElementById('graphEnd').value;
+  drawGraph();
+}
+
+function graphRange(startDate = graphStart, endDate = graphEnd) {
+  const start = new Date(startDate + 'T00:00:00');
+  const end = new Date(endDate + 'T00:00:00');
+  if (!Number.isFinite(+start) || !Number.isFinite(+end) || start > end) return null;
+  end.setDate(end.getDate() + 1);
+  return { start, endMs: +end - 1 };
+}
+
+function graphRecords(range) {
+  return db.records.filter(record => {
+    const time = Date.parse(record.datetime);
+    const selected = graphMode === 'total'
+      ? graphVisible[record.scaleId] !== false
+      : record.scaleId === graphScale;
+    return selected && time >= +range.start && time <= range.endMs;
+  });
+}
+
+function openGraphPoint(event) {
+  const rect = event.currentTarget.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  const nearby = graphHits.map(point => ({ ...point, distance: Math.hypot(point.x - x, point.y - y) }))
+    .filter(point => point.distance <= 14)
+    .sort((a, b) => a.distance - b.distance);
+  if (!nearby.length) return;
+  const closest = nearby[0];
+  const ids = [...new Set(nearby.filter(point =>
+    Math.hypot(point.x - closest.x, point.y - closest.y) <= 5
+  ).map(point => point.id))];
+  if (ids.length === 1) return recordDetail(ids[0]);
+  modal(`
+    <h2>表示する記録を選ぶ</h2>
+    <div class="record-list">
+      ${ids.map(id => {
+        const record = db.records.find(item => item.id === id);
+        return `<button class="record-list-button" onclick="recordDetail(${esc(JSON.stringify(id))})">
+          ${esc(getName(record.scaleId))}　${esc(fmt(record.datetime))}
+        </button>`;
+      }).join('')}
+    </div>
+    <button class="btn wide" onclick="closeModal()">閉じる</button>
+  `);
 }
 
 function changeGraphMode(v) {
@@ -1174,56 +1177,32 @@ function toggleGraphScale(id, checked) {
   drawGraph();
 }
 
-function drawGraph() {
-  const canvas = document.getElementById('chartCanvas');
-  const wrap = document.getElementById('chartWrap');
-  const legend = document.getElementById('chartLegend');
-
-  if (!canvas || !wrap) return;
-
-  const now = new Date();
-  const dayMs = 24 * 60 * 60 * 1000;
-
-  let end = new Date(now);
-  end.setHours(23, 59, 59, 999);
-
-  let start;
-
-  if (graphPeriod === 'all') {
-    const dates = db.records
-      .map(r => new Date(r.datetime).getTime())
-      .filter(Number.isFinite);
-
-    const first = dates.length
-      ? Math.min(...dates)
-      : now.getTime();
-
-    start = new Date(first);
-    start.setHours(0, 0, 0, 0);
-  } else {
-    start = new Date(end);
-    start.setDate(
-      start.getDate() - Number(graphPeriod) + 1
-    );
-    start.setHours(0, 0, 0, 0);
+function drawGraph(canvas = document.getElementById('chartCanvas'), printWidth = 0, range = graphRange()) {
+  if (!canvas) return;
+  const print = printWidth > 0;
+  const legend = document.getElementById(print ? 'printLegend' : 'chartLegend');
+  const message = document.getElementById('graphDateMessage');
+  if (!print) {
+    graphHits = [];
+    canvas.hidden = !range;
+    message.textContent = range ? '' : '開始日と終了日を正しい順序で指定してください。';
   }
-
-  const startMs = start.getTime();
-  const endMs = end.getTime();
-
-  const duration = Math.max(dayMs, endMs - startMs);
+  if (!range) {
+    legend.replaceChildren();
+    return;
+  }
+  const { start, endMs } = range;
+  const startMs = +start;
+  const dayMs = 86400000;
+  const duration = endMs - startMs + 1;
   const days = duration / dayMs;
+  const data = graphRecords(range);
+  const width = printWidth || Math.min(4096, Math.max(250,
+    document.getElementById('chartWrap').clientWidth - 2, Math.ceil(days * 24) + 100));
 
-  const width = Math.min(
-    30000,
-    Math.max(
-      wrap.clientWidth - 2,
-      Math.ceil(days * 24) + 100
-    )
-  );
 
   const height = 350;
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = print ? 2 : Math.min(window.devicePixelRatio || 1, 4096 / width);
 
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
@@ -1289,6 +1268,7 @@ function drawGraph() {
     days <= 35 ? 5 :
     days <= 100 ? 14 :
     days <= 400 ? 30 : 90;
+  const stepDays = Math.max(tickDays, Math.ceil(days / Math.max(1, Math.floor(plotW / 58))));
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
@@ -1297,7 +1277,7 @@ function drawGraph() {
   for (
     let d = new Date(start);
     d.getTime() <= endMs;
-    d.setDate(d.getDate() + tickDays)
+    d.setDate(d.getDate() + stepDays)
   ) {
     const xx = x(d.getTime());
 
@@ -1330,9 +1310,10 @@ function drawGraph() {
       series.push({
         label: getName(id),
         color: colors[i % colors.length],
-        points: db.records
+        points: data
           .filter(r => r.scaleId === id)
           .map(r => ({
+            id: r.id,
             time: new Date(r.datetime).getTime(),
             value: total(r)
           }))
@@ -1343,9 +1324,10 @@ function drawGraph() {
       series.push({
         label: '設問' + (i + 1),
         color: colors[i],
-        points: db.records
+        points: data
           .filter(r => r.scaleId === graphScale)
           .map(r => ({
+            id: r.id,
             time: new Date(r.datetime).getTime(),
             value: r.answers[i]
           }))
@@ -1389,6 +1371,7 @@ function drawGraph() {
     ctx.stroke();
 
     points.forEach(p => {
+      if (!print) graphHits.push({ id: p.id, x: x(p.time), y: y(p.value) });
       ctx.beginPath();
       ctx.arc(
         x(p.time),
@@ -1485,18 +1468,8 @@ function settings() {
     </div>
 
     <div class="card">
-      <h3>CSV出力</h3>
-
-      <p class="muted">
-        Excelなどで分析できるように、
-        記録をCSV形式で出力します。
-      </p>
-
-      <button
-        class="btn wide"
-        onclick="exportCSV()">
-        CSVファイルを保存
-      </button>
+      <button id="questionListButton" class="btn wide" onclick="questionList()">質問一覧</button>
+      <button id="shareButton" class="btn wide" onclick="shareApp()">アプリをシェア</button>
     </div>
 
     <div class="card">
@@ -1682,71 +1655,151 @@ async function importJSON() {
 
   graphVisible = {};
   graphScale = 'oasis';
+  recordFilter = '';
 
   showPage('home');
   notify('バックアップを復元しました');
 }
 
-/* =========================================
-   CSV出力
-========================================= */
-
-function csvCell(value) {
-  const s = String(value ?? '');
-
-  return '"' +
-    s.replaceAll('"', '""') +
-    '"';
+function questionList(id = 'oasis') {
+  const definition = getDef(id);
+  modal(`
+    <h2>質問一覧</h2>
+    <label for="questionScale">質問票・感情尺度</label>
+    <select class="field" id="questionScale" onchange="questionList(this.value);document.getElementById('questionScale').focus()">
+      ${allIds().map(key => `<option value="${esc(key)}" ${key === id ? 'selected' : ''}>${esc(getName(key))}</option>`).join('')}
+    </select>
+    <ol class="question-list">
+      ${definition.q.map(([question, options]) => `
+        <li><details>
+          <summary>${esc(questionText(question, id))}</summary>
+          <ol start="0">${options.map(option => `<li>${esc(questionText(option, id))}</li>`).join('')}</ol>
+        </details></li>
+      `).join('')}
+    </ol>
+    <button class="btn wide" onclick="closeModal()">閉じる</button>
+  `);
 }
 
-function exportCSV() {
-  const rows = [
-    [
-      '記録ID',
-      '尺度ID',
-      '尺度名',
-      '記録日時',
-      '設問1',
-      '設問2',
-      '設問3',
-      '設問4',
-      '設問5',
-      '合計点'
-    ]
-  ];
+const shareUrl = 'https://kotom0919.github.io/UPapp/';
 
-  const sorted = [...db.records].sort(
-    (a, b) =>
-      new Date(a.datetime) -
-      new Date(b.datetime)
-  );
-
-  sorted.forEach(r => {
-    rows.push([
-      r.id,
-      r.scaleId,
-      getName(r.scaleId),
-      fmt(r.datetime),
-      ...r.answers,
-      total(r)
-    ]);
-  });
-
-  const csv = rows
-    .map(row =>
-      row.map(csvCell).join(',')
-    )
-    .join('\r\n');
-
-  // BOMを付けてExcelでの文字化けを軽減
-  downloadFile(
-    'UP記録表_' + backupDate() + '.csv',
-    '\uFEFF' + csv,
-    'text/csv;charset=utf-8'
-  );
-
-  notify('CSVを出力しました');
+function shareApp() {
+  const qr = 'https://api.qrserver.com/v1/create-qr-code/?size=400x400&data='
+    + encodeURIComponent(shareUrl);
+  modal(`
+    <h2>アプリをシェア</h2>
+    <label for="shareUrlField">共有リンク</label>
+    <input class="field" id="shareUrlField" type="url" value="${esc(shareUrl)}" readonly>
+    <button class="btn wide" onclick="copyShareLink()">リンクをコピー</button>
+    <p id="shareStatus" role="status"></p>
+    <img class="share-qr" src="${esc(qr)}" width="200" height="200"
+      alt="UP記録表のアプリを開くQRコード"
+      onerror="this.hidden=true;document.getElementById('shareQrHelp').textContent='QRコードを表示できませんでした。共有リンクをご利用ください。'">
+    <p id="shareQrHelp" class="muted">別の端末でQRコードを読み取るとアプリを開けます。</p>
+    <button class="btn wide" onclick="closeModal()">閉じる</button>
+  `);
 }
+
+async function copyShareLink() {
+  try {
+    await navigator.clipboard.writeText(shareUrl);
+    const message = document.getElementById('shareStatus');
+    if (message) message.textContent = 'リンクをコピーしました。';
+  } catch {
+    const field = document.getElementById('shareUrlField');
+    if (!field) return;
+    field.focus();
+    field.select();
+    document.getElementById('shareStatus').textContent = '選択したリンクをコピーしてください。';
+  }
+}
+
+function printReport() {
+  modal(`
+    <h2>印刷する期間</h2>
+    <form onsubmit="submitPrintReport(event)" novalidate>
+      <label for="printStart">開始日</label>
+      <input class="field" type="date" id="printStart" value="${esc(graphStart)}" required>
+      <label for="printEnd">終了日</label>
+      <input class="field" type="date" id="printEnd" value="${esc(graphEnd)}" required>
+      <p id="printDateError" class="muted" role="status"></p>
+      <div class="actions">
+        <button class="btn" type="button" onclick="closeModal()">キャンセル</button>
+        <button class="btn primary" type="submit">印刷</button>
+      </div>
+    </form>
+  `);
+}
+
+function submitPrintReport(event) {
+  event.preventDefault();
+  const startInput = document.getElementById('printStart');
+  const endInput = document.getElementById('printEnd');
+  const startDate = startInput.value;
+  const endDate = endInput.value;
+  const range = graphRange(startDate, endDate);
+  if (!range) {
+    document.getElementById('printDateError').textContent = !startDate || !endDate
+      ? '開始日と終了日を入力してください。'
+      : '終了日は開始日以降にしてください。';
+    (startDate ? endInput : startInput).focus();
+    return;
+  }
+  closeModal();
+  renderPrintReport(startDate, endDate, range);
+}
+
+function renderPrintReport(startDate, endDate, range) {
+  if (!allIds().includes(graphScale)) graphScale = 'oasis';
+  const entries = graphRecords(range).sort((a, b) => Date.parse(a.datetime) - Date.parse(b.datetime));
+  const questionMode = graphMode === 'question';
+  const maxColumns = questionMode ? 2 : 3;
+  const columns = Math.min(maxColumns, Math.max(1, Math.ceil(entries.length / 22)));
+  const perColumn = Math.ceil(entries.length / columns);
+  const sheet = document.getElementById('printSheet');
+
+  sheet.innerHTML = `
+    <div class="print-content">
+      <h1>UP記録表</h1>
+      <p>${esc(startDate)} ～ ${esc(endDate)}　${questionMode ? esc(getName(graphScale)) + '・設問別' : '合計点'}　${entries.length}件</p>
+      <canvas id="printChart"></canvas>
+      <div id="printLegend" class="legend"></div>
+      <h2>記録ごとのスコア</h2>
+      <div class="print-score-tables" style="--table-columns:${columns}">
+        ${entries.length ? Array.from({length: columns}, (_, index) => `
+          <table>
+            <thead><tr><th scope="col">記録日時</th>${questionMode
+              ? [1,2,3,4,5].map(n => `<th scope="col" aria-label="設問${n}">Q${n}</th>`).join('')
+              : '<th scope="col">記録名</th>'}<th scope="col">計</th></tr></thead>
+            <tbody>${entries.slice(index * perColumn, (index + 1) * perColumn).map(record => `
+              <tr><td>${esc(fmt(record.datetime))}</td>${questionMode
+                ? record.answers.map(score => `<td>${score}</td>`).join('')
+                : `<td>${esc(getName(record.scaleId))}</td>`}<td>${total(record)}</td></tr>
+            `).join('')}</tbody>
+          </table>
+        `).join('') : '<p>この条件に該当する記録はありません。</p>'}
+      </div>
+    </div>
+  `;
+
+  drawGraph(document.getElementById('printChart'), 700, range);
+  sheet.classList.add('measure-print');
+  try {
+    const content = sheet.firstElementChild;
+    // Leave a small margin for print engine rounding.
+    const scale = Math.min(1, (sheet.clientHeight - 4) / content.scrollHeight);
+    sheet.style.setProperty('--print-scale', String(scale));
+  } finally {
+    sheet.classList.remove('measure-print');
+  }
+  document.body.classList.add('report-print-ready');
+  window.print();
+}
+
+window.addEventListener('afterprint', () => {
+  document.body.classList.remove('report-print-ready');
+});
+
 
 /* =========================================
    初期表示
@@ -1759,3 +1812,196 @@ window.addEventListener('resize', () => {
     drawGraph();
   }
 });
+
+(() => {
+  const byId = id => document.getElementById(id);
+  const opener = byId("up-guide-open");
+  const menu = byId("up-guide-menu");
+  const layer = byId("up-guide-layer");
+  const outline = byId("up-guide-highlight");
+  const card = layer.querySelector(".app-guide-card");
+  const next = byId("up-guide-next");
+  const appDialog = byId("modal");
+
+  const topics = [
+    { title: "記録・記録項目の設定", steps: [
+      ["home", '.entry button.primary', "ホームで記録したい質問票の「回答」を押します。5問に回答し、確認画面で日時と回答を確認して「記録を保存」を押します。"],
+      ["home", '[onclick="emotionAdd()"]', "「感情尺度を追加」で、恐れなど、記録したい感情を登録できます。登録後はホームの「その他の感情尺度」に表示されます。"],
+      ["settings", "#questionListButton", "設定の「質問一覧」で、質問票や追加した感情尺度の設問を確認できます。設問を開くと選択肢も表示されます。"]
+    ]},
+    { title: "記録の確認", steps: [
+      ["records", "#recordFilter", "「記録項目」で、表示する質問票や感情尺度を選べます。「すべて」で絞り込みを解除します。"],
+      ["records", "#recordList", "記録名と記録日の行を押すと、設問ごとの回答と合計点が表示されます。詳細画面から編集・削除もできます。"]
+    ]},
+    { title: "グラフによる推移の確認", steps: [
+      ["graph", "#graphStart", "開始日と終了日を選ぶと、その期間のグラフが表示されます。終了日当日の記録も含まれます。"],
+      ["graph", "#graphMode", "表示内容を「合計点」と「設問別」で切り替えられます。グラフに出す尺度も選べます。"],
+      ["graph", "#chartWrap", "記録点を押すと、その記録の回答を確認できます。点が重なっている場合は、一覧から表示する記録を選べます。"]
+    ]},
+    { title: "出力・印刷", steps: [
+      ["graph", "#graphMode", "グラフ画面で、印刷に含めたい尺度や表示内容を選びます。"],
+      ["graph", "#printButton", "設定の横の「印刷」を押すと、印刷する期間を指定できます。"],
+      ["graph", "#printStart", "開始日と終了日を選び、「印刷」を押すと、指定した期間のグラフとスコア表をA4縦1枚にまとめます。印刷画面でPDFとして保存することもできます。", printReport]
+    ]},
+    { title: "端末移動・バックアップ", steps: [
+      ["settings", '[onclick="exportJSON()"]', "設定の「JSONバックアップを保存」で記録と感情尺度を保存します。端末を移動する場合は、ファイルを新端末に移してください。"],
+      ["settings", "#jsonFile", "新端末でファイルを選び、「JSONから復元」を押します。確認画面で続けると、その端末のデータがバックアップの内容に置き換わります。"]
+    ]},
+    { title: "アプリのシェア", steps: [
+      ["settings", "#shareButton", "設定の「アプリをシェア」を押すと、共有リンクとQRコードが表示されます。"],
+      ["settings", "#shareUrlField", "「リンクをコピー」でLINEやメールなどにリンクを貼り付けられます。別の端末ではQRコードを読み取っても開けます。", shareApp]
+    ]}
+  ];
+
+  let topic;
+  let step = 0;
+  let target;
+  let frame = 0;
+
+  function refresh() {
+    if (!topic) return;
+    const [ , selector, instruction] = topic.steps[step];
+    const parent = appDialog.open ? appDialog : document.body;
+    if (layer.parentElement !== parent) parent.append(layer);
+    target = parent.querySelector(selector) || (appDialog.open ? appDialog.querySelector("h2") : null);
+    byId("up-guide-progress").textContent = topic.title + "　" + (step + 1) + " / " + topic.steps.length;
+    byId("up-guide-instruction").textContent = instruction;
+    next.textContent = step === topic.steps.length - 1 ? "完了" : "次へ";
+    schedulePosition();
+  }
+
+  function showStep(index) {
+    step = index;
+    const [destination, selector, , open] = topic.steps[step];
+    if (page !== destination && page !== "answer" && page !== "review") showPage(destination);
+    if (open && !appDialog.querySelector(selector)) open();
+    if (!open && appDialog.open && appDialog.querySelector("#shareUrlField, #printStart")) closeModal();
+    layer.hidden = false;
+    refresh();
+    target?.scrollIntoView({block: "center", inline: "nearest", behavior: "instant"});
+    next.focus({preventScroll: true});
+  }
+
+  function finish() {
+    topic = null;
+    target = null;
+    layer.hidden = true;
+    document.body.append(layer);
+    if (appDialog.open) appDialog.querySelector("button")?.focus({preventScroll: true});
+    else opener.focus({preventScroll: true});
+  }
+
+  for (const item of topics) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn wide";
+    button.textContent = item.title;
+    button.addEventListener("click", () => {
+      menu.close();
+      topic = item;
+      if (page === "answer" || page === "review") {
+        finish();
+        return;
+      }
+      showStep(0);
+    });
+    byId("up-guide-topics").append(button);
+  }
+
+  opener.addEventListener("click", () => {
+    if (page === "answer" || page === "review") {
+      notify("回答を終えてから使い方ガイドを開いてください");
+      return;
+    }
+    if (topic) finish();
+    menu.showModal();
+  });
+  byId("up-guide-back").addEventListener("click", () => {
+    if (step > 0) showStep(step - 1);
+    else {
+      finish();
+      if (appDialog.open) closeModal();
+      menu.showModal();
+    }
+  });
+  next.addEventListener("click", () => {
+    if (step === topic.steps.length - 1) finish();
+    else showStep(step + 1);
+  });
+
+  document.addEventListener("keydown", event => {
+    if (topic && event.key === "Escape" && !appDialog.open) finish();
+  });
+
+  const observer = new MutationObserver(() => {
+    if (!topic) return;
+    if (page === "answer" || page === "review") finish();
+    else refresh();
+  });
+  observer.observe(appDialog, {attributes: true, attributeFilter: ["open"]});
+  observer.observe(byId("modalBody"), {childList: true});
+  observer.observe(root, {childList: true});
+  window.addEventListener("scroll", schedulePosition, {capture: true, passive: true});
+  window.addEventListener("resize", schedulePosition);
+  window.visualViewport?.addEventListener("resize", schedulePosition);
+  window.visualViewport?.addEventListener("scroll", schedulePosition);
+
+  function position() {
+      frame = 0;
+      if (!topic) return;
+
+      const viewport = window.visualViewport;
+      const left = viewport?.offsetLeft ?? 0;
+      const top = viewport?.offsetTop ?? 0;
+      const width = viewport?.width ?? window.innerWidth;
+      const height = viewport?.height ?? window.innerHeight;
+      const right = left + width;
+      const bottom = top + height;
+      const gap = 12;
+      card.style.maxWidth = Math.max(0, width - 2 * gap) + "px";
+      card.style.maxHeight = Math.max(0, height - 2 * gap) + "px";
+      const rect = target?.getBoundingClientRect();
+      const visible = rect && rect.width && rect.height &&
+          rect.bottom > top && rect.top < bottom && rect.right > left && rect.left < right;
+      const cardWidth = card.offsetWidth;
+      const cardHeight = card.offsetHeight;
+
+      outline.hidden = !visible;
+      card.removeAttribute("data-side");
+      let x = right - cardWidth - gap;
+      let y = bottom - cardHeight - gap;
+      if (visible) {
+          const x1 = Math.max(left + 4, rect.left - 3);
+          const y1 = Math.max(top + 4, rect.top - 3);
+          const x2 = Math.min(right - 4, rect.right + 3);
+          const y2 = Math.min(bottom - 4, rect.bottom + 3);
+          Object.assign(outline.style, {
+              left: x1 + "px", top: y1 + "px",
+              width: Math.max(0, x2 - x1) + "px", height: Math.max(0, y2 - y1) + "px"
+          });
+          const center = (x1 + x2) / 2;
+          x = Math.max(left + gap, Math.min(center - cardWidth / 2, x));
+          card.style.setProperty("--guide-arrow", Math.max(16, Math.min(center - x, cardWidth - 16)) + "px");
+          if (y2 + gap + cardHeight <= bottom - gap) {
+              y = y2 + gap;
+              card.dataset.side = "below";
+          } else if (y1 - gap - cardHeight >= top + gap) {
+              y = y1 - gap - cardHeight;
+              card.dataset.side = "above";
+          } else if (y1 - top > bottom - y2) {
+              y = top + gap;
+          }
+      }
+      card.style.left = x + "px";
+      card.style.top = Math.max(top + gap, y) + "px";
+  }
+
+  function schedulePosition() {
+      if (topic && !frame) frame = requestAnimationFrame(position);
+  }
+
+})();
+
+
+
+

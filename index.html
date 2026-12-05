@@ -1,4 +1,7 @@
 
+
+
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -32,7 +35,7 @@
         content="default">
 
   <!-- CSS -->
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=20261205">
 </head>
 
 <body>
@@ -47,10 +50,11 @@
         </div>
       </div>
 
-      <button class="btn"
-              onclick="showPage('settings')">
-        ⚙ 設定
-      </button>
+      <div class="up-header-actions">
+        <button id="up-guide-open" class="btn" type="button" aria-label="使い方ガイド" aria-haspopup="dialog">？</button>
+        <button id="openSettings" class="btn" type="button" onclick="showPage('settings')">⚙ 設定</button>
+        <button id="printButton" class="btn" type="button" onclick="printReport()">印刷</button>
+      </div>
     </header>
 
     <!-- 各ページを表示 -->
@@ -83,11 +87,37 @@
     <div id="modalBody"></div>
   </dialog>
 
+  <dialog id="up-guide-menu" class="app-guide-menu" aria-labelledby="up-guide-title">
+    <form method="dialog">
+      <div class="app-guide-header">
+        <h2 id="up-guide-title">使い方ガイド</h2>
+        <button class="btn" type="submit" aria-label="閉じる">×</button>
+      </div>
+    </form>
+    <div id="up-guide-topics"></div>
+  </dialog>
+
+  <div id="up-guide-layer" hidden>
+    <div id="up-guide-highlight" hidden aria-hidden="true"></div>
+    <aside class="app-guide-card" aria-label="操作ガイド">
+      <div role="status" aria-atomic="true">
+        <p id="up-guide-progress"></p>
+        <p id="up-guide-instruction"></p>
+      </div>
+      <div class="app-guide-actions">
+        <button class="btn" type="button" id="up-guide-back">戻る</button>
+        <button class="btn primary" type="button" id="up-guide-next">次へ</button>
+      </div>
+    </aside>
+  </div>
+
+  <section id="printSheet" aria-label="印刷用の記録レポート"></section>
+
   <!-- 通知 -->
   <div id="notice" role="status"></div>
 
   <!-- JavaScript -->
-  <script src="./script.js" defer></script>
+  <script src="./script.js?v=20261205" defer></script>
 
   <script defer src="https://kotom0919.github.io/App-menu/notices.js"></script>
 

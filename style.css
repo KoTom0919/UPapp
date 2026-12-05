@@ -1,4 +1,10 @@
 
+
+
+
+
+
+
 :root {
   font-family: system-ui, -apple-system,
     "Noto Sans JP", sans-serif;
@@ -351,3 +357,360 @@ dialog::backdrop {
     border-right: 1px solid #e5edf4;
   }
 }
+
+.app-guide-menu {
+    width: min(440px, calc(100% - 32px));
+    max-height: 85vh;
+    padding: 18px;
+    border: 1px solid #cdc3dc;
+    border-radius: 16px;
+    color: #292139;
+    background: #fff;
+}
+
+.app-guide-menu::backdrop {
+    background: rgb(27 20 39 / 48%);
+}
+
+.app-guide-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.app-guide-header h2 {
+    margin: 0;
+    font-size: 1.15rem;
+}
+
+.app-guide-header button,
+.app-guide-actions button {
+    min-height: 42px;
+    border: 1px solid #cdc3dc;
+    border-radius: 8px;
+    background: #f8f5fc;
+    color: #392455;
+    cursor: pointer;
+}
+
+.app-guide-header button {
+    min-width: 42px;
+    font-size: 1.3rem;
+}
+
+#up-guide-highlight,
+.app-guide-card {
+    box-sizing: border-box;
+    position: fixed;
+    z-index: 10030;
+}
+
+#up-guide-highlight {
+    pointer-events: none;
+    border: 3px solid #7143a6;
+    border-radius: 10px;
+    box-shadow: 0 0 0 2px #fff;
+}
+
+.app-guide-card {
+    width: 360px;
+    padding: 12px;
+    border: 1px solid #a18ab7;
+    border-radius: 12px;
+    color: #292139;
+    background: #fff;
+    box-shadow: 0 5px 20px rgb(41 33 57 / 25%);
+    overflow: auto;
+}
+
+.app-guide-card[data-side] {
+    overflow: visible;
+}
+
+.app-guide-card[data-side]::before {
+    position: absolute;
+    left: calc(var(--guide-arrow) - 7px);
+    width: 14px;
+    height: 14px;
+    background: #fff;
+    content: "";
+    transform: rotate(45deg);
+}
+
+.app-guide-card[data-side="below"]::before {
+    top: -8px;
+    border-top: 1px solid #a18ab7;
+    border-left: 1px solid #a18ab7;
+}
+
+.app-guide-card[data-side="above"]::before {
+    bottom: -8px;
+    border-right: 1px solid #a18ab7;
+    border-bottom: 1px solid #a18ab7;
+}
+
+#up-guide-progress {
+    margin: 0 0 6px;
+    color: #593883;
+    font-size: .82rem;
+    font-weight: 700;
+}
+
+#up-guide-instruction {
+    margin: 0 0 12px;
+    font-size: .92rem;
+    line-height: 1.5;
+}
+
+.app-guide-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+}
+
+.app-guide-actions button {
+    padding: 4px 1px;
+    font-size: .82rem;
+}
+
+#up-guide-next {
+    border-color: #674091;
+    color: #fff;
+    background: #674091;
+}
+
+.app-guide-actions button:disabled {
+    opacity: .55;
+    cursor: default;
+}
+
+@media print {
+    #up-guide-layer,
+    #up-guide-menu {
+        display: none !important;
+    }
+}
+
+.up-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.up-header-actions .btn {
+  white-space: nowrap;
+}
+
+#up-guide-open {
+  min-width: 44px;
+}
+
+.record-list-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  margin: 8px 0;
+  text-align: left;
+  color: inherit;
+  background: white;
+  border: 1px solid #dce5ed;
+  border-radius: 10px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.record-list-button time {
+  white-space: nowrap;
+}
+
+.share-qr {
+  display: block;
+  width: min(200px, 100%);
+  height: auto;
+  margin: 10px auto;
+}
+
+.share-qr[hidden], #chartCanvas[hidden], #up-guide-layer[hidden], #up-guide-highlight[hidden] {
+  display: none;
+}
+
+.question-list li {
+  margin-block: 8px;
+}
+
+#chartCanvas {
+  cursor: pointer;
+}
+
+#printSheet {
+  display: none;
+}
+
+#printSheet.measure-print {
+  display: block;
+  position: fixed;
+  top: 0;
+  left: -500vw;
+  visibility: hidden;
+}
+
+#printSheet {
+  box-sizing: border-box;
+  width: 190mm;
+  height: 276mm;
+  color: #142331;
+  background: white;
+  font: 11px/1.3 system-ui, sans-serif;
+}
+
+#printSheet .print-content h1 { font-size: 20px; margin: 0 0 6px; }
+#printSheet .print-content h2 { font-size: 13px; margin: 8px 0 4px; }
+#printSheet p { margin: 0 0 8px; }
+#printSheet #printChart { width: 100% !important; height: 300px !important; }
+#printSheet .legend { gap: 4px 10px; font-size: 10px; margin-block: 5px; }
+
+.print-score-tables {
+  display: grid;
+  grid-template-columns: repeat(var(--table-columns), minmax(0, 1fr));
+  align-items: start;
+  gap: 6px;
+}
+
+.print-score-tables table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+
+.print-score-tables th,
+.print-score-tables td {
+  padding: 2px 3px;
+  border: 1px solid #b8c7d3;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+@media print {
+  body.report-print-ready {
+    margin: 0;
+    background: white;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  body.report-print-ready > :not(#printSheet) {
+    display: none !important;
+  }
+
+  body.report-print-ready > #printSheet {
+    display: block;
+    overflow: hidden;
+    break-inside: avoid;
+  }
+
+  #printSheet .print-content {
+    width: calc(190mm / var(--print-scale, 1));
+    zoom: var(--print-scale, 1);
+  }
+}
+
+
+script(20261205-103403).js
+コード
+
+style(20261205-103403).css
+コード
+
+index(20261205-103403).html
+HTML
+このアプリの使い方ガイドを作りたい
+①文章の登録方法・使い方
+②メモ機能
+③各種設定
+Reading Rulerの 「設定」の左隣に「？」ボタンを追加しました。項目を選ぶと、実際の操作画面で押す場所を枠と吹き出しで案内します。
+
+文章の登録方法・使い方 — PDF・画像の読み込み、OCR、文章の操作、自動スクロール、検索、履歴
+メモ機能 — 資料ごとのメモの入力・保存・テキスト出力
+各種設定 — 文字の大きさ、読む速さ、ルーラーの色
+各ガイドは独立していて、途中は「戻る／次へ」、最後は「戻る／完了」です。
+
+ファイルの中身をすべてコピーして、公開先の index.html に上書きしてください。3項目の進行・戻る・完了はテスト済みです。実機での表示は未確認です。
+
+
+reading-ruler-index-guide.txt
+ドキュメント
+
+script(20261205-104234).js
+コード
+
+style(20261205-104234).css
+コード
+
+index(20261205-104235).html
+HTML
+このアプリを編集する
+編集点１
+使い方ガイドを作る
+①記録・記録項目の設定
+②記録の確認
+③グラフによる推移の確認
+④出力・印刷
+⑤端末移動・バックアップ
+⑥アプリのシェア
+変更点２
+グラフの期間を開始日と終了日の選択により表示するようにする
+変更点３
+記録が終了したら「○○を記録しました」と表示して、トップ画面に戻る
+変更点４
+グラフは記録点をタップすると記録が見れるようにする
+変更点５
+記録一覧は記録の項目ごとにフィルターがかけられるようにする
+表示する名前は、記録名と記録日のみで、タップすると設問ごとの回答の閲覧や、編集、削除ができる
+変更点６
+設定にあるCSVでの書き出しは廃止
+かわりに設定の横に印刷ボタンを作り、選択した表示期間のグラフと、各記録点でのスコアを表にまとめたものをA4１枚にして出力する
+変更点６
+設定のところで質問一覧を確認できるようにする
+変更点７
+アプリのシェアをQRとリンクでできるようにする（機能は設定の中に入れる）
+変更点８
+追加の質問に関して文言の変更をする
+設定した項目が恐れならば以下の通り
+設問１　不安を感じなかった→恐れを感じなかった
+…
+UP記録表を更新しました。 添付のコードをもとに、6項目の使い方ガイドと、記録・グラフ・印刷の変更をまとめて反映しています。
+
+記録 — 保存後に「○○を記録しました」と表示してホームに戻ります。追加した感情尺度が「恐れ」なら、設問1の選択肢に「この1週間、恐れを感じなかった」と表示します。
+記録一覧 — 記録項目で絞り込めます。各行には記録名と記録日のみを表示し、タップすると設問ごとの回答の確認・編集・削除ができます。
+グラフと印刷 — 開始日と終了日で表示期間を指定でき、記録点をタップすると詳細が開きます。CSV出力は廃止し、設定の横の「印刷」から、選択期間のグラフとスコア表をA4縦1枚にまとめます。
+設定とガイド — 設定に質問一覧と、QRコード・リンクでの共有を追加しました。上部の「？」から6項目のガイドを個別に開けます。
+各テキストファイルの中身を、対応する公開先ファイルに上書きしてください。
+
+公開先	コピペ用ファイル
+index.html	
+up-record-index-html.txt
+script.js	
+up-record-script-js.txt
+style.css	
+up-record-style-css.txt
+保存後のホーム遷移、一覧の絞り込み、グラフの期間・記録点、印刷対象データはテスト済みです。実機での表示と、ブラウザーの印刷プレビューでの改ページは未確認です。
+
+
+up-record-index-html.txt
+ドキュメント
+
+up-record-script-js.txt
+ドキュメント
+
+up-record-style-css.txt
+ドキュメント
